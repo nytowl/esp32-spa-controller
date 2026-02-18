@@ -70,7 +70,8 @@ private:
 //    inline static hot_tub_command_recv_callback callback;
     static void addPeer(const uint8_t * mac_addr, uint8_t chan);
     static void printMAC(const uint8_t * mac_addr);
-    static void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status);
+    // Updated signature for esp_now_send_cb_t in Arduino core 3.3.x (ESP-IDF v5)
+    static void OnDataSent(const esp_now_send_info_t *tx_info, esp_now_send_status_t status);
     static void OnDataRecv(const esp_now_recv_info* info, const uint8_t *incomingData, int len);
     static PairingStatus autoPairing();
 };

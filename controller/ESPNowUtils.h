@@ -47,7 +47,9 @@ private:
     static void readDataToSend();
     static void printMAC(const uint8_t * mac_addr);
     static bool addPeer(const uint8_t *peer_addr);
-    static void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status);
+    // esp_now_send_cb_t signature changed in ESP-IDF v5/Arduino core 3.0+: first
+    // argument is esp_now_send_info_t (alias of wifi_tx_info_t) instead of raw MAC.
+    static void OnDataSent(const esp_now_send_info_t *tx_info, esp_now_send_status_t status);
     static void OnDataRecv(const esp_now_recv_info* info, const uint8_t *incomingData, int len);
     static void initESP_NOW();
 };

@@ -52,8 +52,8 @@ void ESPNowUtils::registerEspCommStatusCallBackHandler(ESPNowUtils::esp_comm_sta
     espCommCallback = callbackFunc;
 }
 
-// callback when data is sent
-void ESPNowUtils::OnDataSent(  const uint8_t *mac_addr, esp_now_send_status_t status) {
+// callback when data is sent (esp_now_send_cb_t signature updated in Arduino core 3.3.x)
+void ESPNowUtils::OnDataSent(const esp_now_send_info_t *tx_info, esp_now_send_status_t status) {
     Serial.print("\r\nLast Packet Send Status:\t");
     lastMessageSentTime = millis();
     Serial.println(status == ESP_NOW_SEND_SUCCESS ? "Delivery Success" : "Delivery Fail");
@@ -220,4 +220,3 @@ void ESPNowUtils::loop() {
         }
     }
 }
-
