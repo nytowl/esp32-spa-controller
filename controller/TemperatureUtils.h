@@ -51,7 +51,7 @@ private:
     void printAddress(DeviceAddress deviceAddress);
 
 public:
-    void setup();
+    bool setup();            // returns true if at least one sensor found
     void loop();
 //    float getTempC(u_int8_t sensorIndex);
     float getTempF(u_int8_t sensorIndex);

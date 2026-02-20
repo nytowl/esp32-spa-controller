@@ -41,7 +41,7 @@ void TemperatureUtils::readTemperatures() {
     }
 }
 
-void TemperatureUtils::setup() {
+bool TemperatureUtils::setup() {
     this->oneWire = new OneWire(ONE_WIRE_BUS);
     this->sensors = new DallasTemperature(oneWire);
     // Start up 1-wire stuff
@@ -53,8 +53,13 @@ void TemperatureUtils::setup() {
     Serial.println(" devices.");
 
     // temporary:
-    temperatureCache.push_back(0); //put in an initial value for first sensor
-    temperatureCache.assign(sensors->getDeviceCount(), 0);  // and others as well, if any
+    temperatureCache.assign(sensors->getDeviceCount(), 0);
+    if (temperatureCache.empty()) {
+        // no sensors; keep a dummy value to avoid out-of-bounds access
+        temperatureCache.push_back(72.0f);
+        Serial.println("No DS18B20 sensors found; using dummy temperature.");
+        return false;
+    }
     readTemperatures(); // ensure we have some data
 
 
@@ -103,6 +108,7 @@ void TemperatureUtils::setup() {
 //
 //    }
 
+    return true;
 }
 
 void TemperatureUtils::loop() {
@@ -121,5 +127,6 @@ void TemperatureUtils::loop() {
 //    return sensors->getTempCByIndex(sensorIndex);
 //}
 float TemperatureUtils::getTempF(u_int8_t sensorIndex) {
+    if (sensorIndex >= temperatureCache.size()) return -999;
     return temperatureCache[sensorIndex];
 }
