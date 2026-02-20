@@ -15,10 +15,14 @@
 #include "core.h"
 #include "TemperatureUtils.h"
 
+// define 1 board type
+//#define ESP32_RELAY
+#define ESP32S3_DEVKITC
 
 // needs to be large enough to allocate json document and string representation
 #define STATUS_LENGTH 1000
 
+#ifdef ESP32_RELAY
 // 8 channel relay ESP32-WROOM module from China:
 const int RELAY_PIN_1 = 32;
 const int RELAY_PIN_2 = 33;
@@ -29,8 +33,19 @@ const int RELAY_PIN_6 = 14;
 const int RELAY_PIN_7 = 12;
 const int RELAY_PIN_8 = 13;
 const int LED_PIN = 23;
-
-
+#elifdef ESP32S3_DEVKITC
+const int RELAY_PIN_1 = 35;
+const int RELAY_PIN_2 = 36;
+const int RELAY_PIN_3 = 37;
+const int RELAY_PIN_4 = 38;
+const int RELAY_PIN_5 = 39;
+const int RELAY_PIN_6 = 40;
+const int RELAY_PIN_7 = 41;
+const int RELAY_PIN_8 = 42;
+const int LED_PIN = 48;
+#else
+#error "A board type must be defined"
+#endif
 
 class SpaSensor {
 
