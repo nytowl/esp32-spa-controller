@@ -4,7 +4,10 @@
 ARDUINO_CLI ?= /opt/arduino-cli/arduino-cli
 BAUD ?= 115200
 PORT ?= /dev/ttyUSB0
+# esp32 relay board
 FQBN ?= esp32:esp32:esp32
+# esps3-devkitc-1 board
+# FQBN ?= esp32:esp32:esp32s3:PartitionScheme=default_8MB,FlashSize=8M
 FQBN_PATH = $(shell echo ${FQBN} | tr : .)
 INO = $(shell echo *.ino | head -n 1)
 #MKSPIFFS ?= /opt/arduino-cli/mkspiffs
