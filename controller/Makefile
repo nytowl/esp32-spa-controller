@@ -8,7 +8,7 @@ FQBN ?= esp32:esp32:esp32
 FQBN_PATH = $(shell echo ${FQBN} | tr : .)
 INO = $(shell echo *.ino | head -n 1)
 #MKSPIFFS ?= /opt/arduino-cli/mkspiffs
-#SPIFFS_OUTPUT_FILE=build/spiffs.bin
+SPIFFS_OUTPUT_FILE=spiffs.bin
 
 # Because arduino can't handle a relative path parent directory include, we symlink these:
 # On windows you may need to copy the files to each project instead
@@ -21,10 +21,10 @@ hot_tub_types.h:
 compile: secrets.h hot_tub_types.h
 	${ARDUINO_CLI} compile --fqbn ${FQBN} -e .
 
-# TBD
-#spiffs:
-#	${MKSPIFFS} -c data ${SPIFFS_OUTPUT_FILE}
-
+# This assumes the default_8M.csv partition layout 
+spiffs:
+	${MKSPIFFS} -c data -p 256 -b 4096 -s 0x180000 ${SPIFFS_OUTPUT_FILE} 
+	esptool --chip esp32s3 --port ${PORT} write_flash 0x670000 ${SPIFFS_OUTPUT_FILE}
 
 # Upload the firmware
 upload: compile
