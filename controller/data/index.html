@@ -83,13 +83,11 @@
 
 
     #spastatus {
-      /*width: 1920px;*/
-      /*height: 1080px;*/
-      /*min-height: 200px;*/
-      position: relative;
-      /*background: #191919;*/
-      display: flex;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(220px, 1fr));
+      gap: 10px;
       margin-bottom: 10px;
+      align-items: stretch;
     }
 
     #spastatus .metric-widget {
@@ -109,6 +107,33 @@
     #spastatus .title { font-size: 30px; font-weight: 400; }
     #spastatus .value { font-size: 80px; font-weight: 700;}
     #spastatus .label { font-size: 30px; text-transform: uppercase; font-weight: 400;}
+
+    #uptime-row {
+      display: grid;
+      grid-template-columns: 1fr;
+      margin-top: 12px;
+    }
+    #uptime-row .metric-widget {
+      border-radius: 4px;
+      overflow: hidden;
+      box-sizing: border-box;
+      border: 10px solid #191919;
+      padding: 15px;
+      text-align: center;
+      background: #31343B;
+      color: #fff;
+    }
+    #uptime-row .title, #uptime-row .value { margin-bottom: 12px; text-transform: uppercase; }
+    #uptime-row .title { font-size: 30px; font-weight: 400; }
+    #uptime-row .value { font-size: 80px; font-weight: 700;}
+    #uptime-row .label { font-size: 30px; text-transform: uppercase; font-weight: 400;}
+
+    #spacontrols {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(260px, 1fr));
+      gap: 10px;
+    }
+    #spacontrols .full-span { grid-column: 1 / -1; }
 
 
   </style>
@@ -304,7 +329,11 @@
 
           $('.metric-widget#water .value').text(Number(data.metrics.temp).toFixed(2));
           let time = new Date(data.metrics.time * 1000);
-          $('.metric-widget#time .value').text(time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),);
+          const hours24 = time.getHours();
+          const hours12 = (hours24 % 12) || 12;
+          const minutes = String(time.getMinutes()).padStart(2, '0');
+          $('.metric-widget#time .value').text(`${hours12}:${minutes}`);
+
           $('.metric-widget#time .label').text(time.toLocaleDateString());
           $('.metric-widget#uptime .value').text(humanizeDuration(data.metrics.uptime*1000, {largest: 1, round: true}));
 
@@ -398,6 +427,13 @@
             }
             $('#spacontrols').append(control);
 
+            // layout: heater spans two columns
+            if (controlData['name'] === 'heater') {
+              control.addClass('full-span');
+            } else {
+              control.removeClass('full-span');
+            }
+
             controlButton.attr('value', controlData['value']);
             scheduler.attr('value', controlData['value']);
             control.data('status', controlData);
@@ -440,6 +476,11 @@
       <div class="label">on device</div>
     </div>
   </div>
+</div>
+<div id="spacontrols">
+</div>
+
+<div id="uptime-row">
   <div class="metric-widget" id="uptime">
     <div class="title">Uptime</div>
     <div class="data">
@@ -447,9 +488,6 @@
       <div class="label">since boot</div>
     </div>
   </div>
-
-</div>
-<div id="spacontrols">
 </div>
 
 <div id="templates" style="display: none">
