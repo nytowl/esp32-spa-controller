@@ -135,6 +135,14 @@
     }
     #spacontrols .full-span { grid-column: 1 / -1; }
 
+    .temp-toggle {
+      cursor: pointer;
+      font-size: 18px;
+      margin-top: 6px;
+      user-select: none;
+      text-align: right;
+    }
+
 
   </style>
   <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.0/jquery.min.js"></script>
@@ -274,8 +282,8 @@
         controlValue = $(this).attr('value');
 
         event.stopPropagation();
-        let durationChoice = 20;
-        durationDialog = $( "#duration-dialog-form" ).dialog({
+      let durationChoice = 20;
+      durationDialog = $( "#duration-dialog-form" ).dialog({
 //                  autoOpen: false,
           height:'auto', width:'auto',
           modal: true,
@@ -323,11 +331,24 @@
         });
       }
 
+      let useCelsius = false;
+
+      const fToC = f => (f - 32) * 5 / 9;
+      const cToF = c => c * 9 / 5 + 32;
+
       let updateStatus = function () {
         $.getJSON( "status", function( data ) {
 
 
-          $('.metric-widget#water .value').text(Number(data.metrics.temp).toFixed(2));
+          let waterTemp = useCelsius ? fToC(Number(data.metrics.temp)) : Number(data.metrics.temp);
+          $('.metric-widget#water .value').text(waterTemp.toFixed(2));
+          $('.metric-widget#water .label').text(useCelsius ? "°C" : "°F");
+          $('#water-temp-toggle').text(useCelsius ? "°F" : "°C");
+          $('#water-temp-toggle').off('click').on('click', function() {
+            useCelsius = !useCelsius;
+            $(this).text(useCelsius ? "°F" : "°C");
+            updateStatus();
+          });
           let time = new Date(data.metrics.time * 1000);
           const hours24 = time.getHours();
           const hours12 = (hours24 % 12) || 12;
@@ -338,7 +359,7 @@
           $('.metric-widget#uptime .value').text(humanizeDuration(data.metrics.uptime*1000, {largest: 1, round: true}));
 
           $.each(data.controls, function(index, controlData) {
-            let control  = $(`#spacontrols .spacontrol[name="${controlData['name']}"]`);
+      let control  = $(`#spacontrols .spacontrol[name="${controlData['name']}"]`);
             let controlButton = control.find('.control');
             let scheduler = control.find('.scheduler');
 
@@ -349,7 +370,8 @@
                 break;
               case 'sensor-based':
                 for (let i = controlData['min'] ; i <= controlData['max']; i++) {
-                  valNames[i] = i + "F";
+                  let displayTemp = useCelsius ? Math.round(fToC(i)) + "C" : i + "F";
+                  valNames[i] = displayTemp;
                 }
                 break;
             }
@@ -382,11 +404,13 @@
                   controlButton.on('click', function () {
                     let newTemp = prompt("Temperature");
                     if (newTemp) {
+                      let target = parseFloat(newTemp);
+                      if (useCelsius) { target = cToF(target); }
                       setOverrideClickHandler(
                               controlData['name'],
                               // look that up in up-to-date data store, not the closure-local copy that's out of date
                               (control.data('status')['ORT'] > 0) ? control.data('status')['ORT']/60 : defaultDuration,
-                              newTemp,
+                              target,
                               updateStatus
                       );
                     }
@@ -468,6 +492,7 @@
       <div class="value">--</div>
       <div class="label">&deg;F</div>
     </div>
+    <div class="temp-toggle" id="water-temp-toggle" title="Toggle °C/°F">°C</div>
   </div>
   <div class="metric-widget" id="time">
     <div class="title">Time</div>
