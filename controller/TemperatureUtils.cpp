@@ -24,12 +24,26 @@ void TemperatureUtils::printAddress(DeviceAddress deviceAddress)
 }
 
 void TemperatureUtils::readTemperatures() {
+    if (sensors == nullptr) {
+        Serial.println("TemperatureUtils: sensors not initialized");
+        return;
+    }
+
+    u_int8_t count = sensors->getDeviceCount();
+    if (count == 0) {
+        Serial.println("TemperatureUtils: no sensors, skipping read");
+        return;
+    }
+
     Serial.print("Requesting temperatures...");
     sensors->requestTemperatures();
     Serial.print(" ... ");
 
     //init cache
-    for (u_int8_t i = 0 ; i < sensors->getDeviceCount(); i++) {
+    if (temperatureCache.size() < count) {
+        temperatureCache.assign(count, 0);
+    }
+    for (u_int8_t i = 0 ; i < count; i++) {
         float temp = sensors->getTempFByIndex(i);
         if (temp < MINIMUM_VALID_TEMP_F || temp > MAXIMUM_VALID_TEMP_F) {
             Serial.print("Invalid temperature reading: ");
