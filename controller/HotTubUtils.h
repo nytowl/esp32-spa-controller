@@ -34,14 +34,14 @@ const int RELAY_PIN_7 = 12;
 const int RELAY_PIN_8 = 13;
 const int LED_PIN = 23;
 #elifdef ESP32S3_DEVKITC
-const int RELAY_PIN_1 = 35;
-const int RELAY_PIN_2 = 36;
-const int RELAY_PIN_3 = 37;
-const int RELAY_PIN_4 = 38;
-const int RELAY_PIN_5 = 39;
-const int RELAY_PIN_6 = 40;
-const int RELAY_PIN_7 = 41;
-const int RELAY_PIN_8 = 42;
+const int RELAY_PIN_1 = 42;
+const int RELAY_PIN_2 = 41;
+const int RELAY_PIN_3 = 40;
+const int RELAY_PIN_4 = 39;
+const int RELAY_PIN_5 = 38;
+const int RELAY_PIN_6 = 37;
+const int RELAY_PIN_7 = 36;
+const int RELAY_PIN_8 = 35;
 const int LED_PIN = 48;
 #else
 #error "A board type must be defined"
