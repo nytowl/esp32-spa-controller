@@ -159,6 +159,7 @@ void setup(void) {
 
     SPIFFS.begin();
     Serial.println("mDNS responder started");
+    spaStatus.setup();
 
     server.on("/status", HTTP_GET, []() {
         spaStatus.updateStatusString();
@@ -215,7 +216,6 @@ void setup(void) {
     setupServerDefaultActions();
     server.begin();
 
-    spaStatus.setup();
     ESPNowUtils::setup();
     ESPNowUtils::registerCommandCallBackHandler((ESPNowUtils::hot_tub_command_recv_callback)espnowCommandReceived);
     ESPNowUtils::registerPairingCallBackHandler((ESPNowUtils::hot_tub_paired_callback)peerAdded);
