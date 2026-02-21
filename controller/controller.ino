@@ -4,6 +4,7 @@
 #include <ESPmDNS.h>
 #include <ArduinoJson.h>
 #include <cstring>
+#include <PubSubClient.h>
 
 #include "secrets.h"
 #include "web.h"
@@ -12,6 +13,7 @@
 
 // Interval at which to publish sensor readings
 #define ESP_STATUS_SEND_INTERVAL  1000
+#define MQTT_TEMPERATURE_INTERVAL 60000
 
 #define NTP_SYNC_INTERVAL 3600 * 1000
 // If we don't get NTP sync success for this long, reboot (assume that network failed)
@@ -27,6 +29,107 @@ unsigned long  ntp_last_sync_success_time = 0;
 SpaStatus spaStatus;
 // Stores last time status was published on esp-now
 unsigned long previousStatusSendTime = 0;
+unsigned long previousMqttTemperatureSendTime = 0;
+unsigned long previousMqttConnectAttemptTime = 0;
+
+WiFiClient mqttNetClient;
+PubSubClient mqttClient(mqttNetClient);
+
+typedef struct {
+    bool initialized = false;
+    u_int8_t value = 0;
+    u_int8_t onState = 0;
+} control_mqtt_state_t;
+
+control_mqtt_state_t mqttControlState[8];
+
+bool mqttEnabled() {
+    return MQTT_HOST != nullptr && strlen(MQTT_HOST) > 0;
+}
+
+void mqttPublishTemperature(bool force = false) {
+    if (!mqttEnabled() || !mqttClient.connected()) return;
+    if (!force && millis() - previousMqttTemperatureSendTime < MQTT_TEMPERATURE_INTERVAL) return;
+    previousMqttTemperatureSendTime = millis();
+
+    StaticJsonDocument<192> doc;
+    doc["time"] = mktime(main_device_time);
+    doc["temp_f"] = spaStatus.temperatureUtils.getTempF(0);
+    doc["sensor_present"] = spaStatus.temperatureUtils.hasSensors();
+
+    char topic[96];
+    snprintf(topic, sizeof(topic), "%s/metrics/water_temperature", MQTT_TOPIC_BASE);
+
+    char payload[192];
+    serializeJson(doc, payload, sizeof(payload));
+    mqttClient.publish(topic, payload, true);
+}
+
+void mqttPublishControlState(SpaControl *control, u_int8_t controlId) {
+    if (!mqttEnabled() || !mqttClient.connected()) return;
+
+    StaticJsonDocument<224> doc;
+    doc["id"] = controlId;
+    doc["name"] = control->name;
+    doc["value"] = control->getEffectiveValue();
+    doc["on_state"] = control->getOnState();
+    doc["ort"] = control->getOverrideScheduleRemainingTime();
+    doc["timestamp"] = mktime(main_device_time);
+
+    char topic[96];
+    snprintf(topic, sizeof(topic), "%s/controls/%s", MQTT_TOPIC_BASE, control->name);
+
+    char payload[224];
+    serializeJson(doc, payload, sizeof(payload));
+    mqttClient.publish(topic, payload, true);
+}
+
+void mqttPublishChangedControls(bool forceAll = false) {
+    if (!mqttEnabled() || !mqttClient.connected()) return;
+
+    for (u_int8_t i = 0; i < spaStatus.controls.size() && i < 8; i++) {
+        SpaControl* control = spaStatus.controls[i];
+        u_int8_t value = control->getEffectiveValue();
+        u_int8_t onState = control->getOnState();
+
+        bool changed = !mqttControlState[i].initialized
+                       || mqttControlState[i].value != value
+                       || mqttControlState[i].onState != onState;
+
+        if (forceAll || changed) {
+            mqttPublishControlState(control, i);
+            mqttControlState[i].initialized = true;
+            mqttControlState[i].value = value;
+            mqttControlState[i].onState = onState;
+        }
+    }
+}
+
+void mqttEnsureConnected() {
+    if (!mqttEnabled()) return;
+    if (WiFi.status() != WL_CONNECTED) return;
+    if (mqttClient.connected()) return;
+    if (millis() - previousMqttConnectAttemptTime < 5000) return;
+    previousMqttConnectAttemptTime = millis();
+
+    char clientId[64];
+    snprintf(clientId, sizeof(clientId), "%s", WIFI_HOST);
+
+    bool connected = false;
+    if (strlen(MQTT_USER) > 0) {
+        connected = mqttClient.connect(clientId, MQTT_USER, MQTT_PASS);
+    } else {
+        connected = mqttClient.connect(clientId);
+    }
+
+    if (connected) {
+        Serial.println("MQTT connected");
+        mqttPublishTemperature(true);
+        mqttPublishChangedControls(true);
+    } else {
+        Serial.printf("MQTT connect failed rc=%d\n", mqttClient.state());
+    }
+}
 
 void setDeviceTime(){
     static unsigned long lastPrint;
@@ -149,6 +252,7 @@ void setup(void) {
     setupNTP();
 
     setupWIFI();
+    mqttClient.setServer(MQTT_HOST, MQTT_PORT);
 
 //    /*use mdns for host name resolution*/
 //    if (!MDNS.begin(WIFI_HOST)) { //http://esp32.local
@@ -235,8 +339,12 @@ void setup(void) {
 
 void loop(void) {
     setDeviceTime();
+    mqttEnsureConnected();
+    mqttClient.loop();
     server.handleClient();
     spaStatus.loop();
+    mqttPublishTemperature();
+    mqttPublishChangedControls();
     ESPNowUtils::loop();
     sendStatus();
     yield();
