@@ -56,6 +56,7 @@ public:
 //    float getTempC(u_int8_t sensorIndex);
     float getTempF(u_int8_t sensorIndex);
     float getTempFByID(u_int8_t id);
+    bool hasSensors();
 };
 
 

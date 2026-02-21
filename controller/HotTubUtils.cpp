@@ -298,6 +298,12 @@ SensorBasedControl::SensorBasedControl(const char *name, u_int8_t pin, u_int8_t 
  * @return
  */
 u_int8_t SensorBasedControl::getOnState() {
+    if (!temperatureUtils->hasSensors()) {
+        // Safety: never run sensor-based control without a valid temperature source.
+        slowFlipState = false;
+        return 0;
+    }
+
     // Don't just flip/flop any time temperature is below threshold.
     // Instead:
     //  if currently off and we are colder than (threshold - swing), turn on
@@ -370,6 +376,7 @@ void SpaStatus::updateStatusString() {
     }
 
     jsonStatusMetrics["temp"] = temperatureUtils.getTempF(0);
+    jsonStatusMetrics["temp_sensor_present"] = temperatureUtils.hasSensors();
     jsonStatusMetrics["time"] = mktime(main_device_time);
     jsonStatusMetrics["uptime"] = esp_timer_get_time() / 1000000;
     serializeJson(jsonStatus, statusString);

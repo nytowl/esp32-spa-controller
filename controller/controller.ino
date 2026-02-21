@@ -3,6 +3,7 @@
 //#include <WebServer.h>
 #include <ESPmDNS.h>
 #include <ArduinoJson.h>
+#include <cstring>
 
 #include "secrets.h"
 #include "web.h"
@@ -169,7 +170,12 @@ void setup(void) {
     server.on("/toggle", HTTP_POST, []() {
         const char *response = WEB_RESPONSE_OK;
         try {
-            spaStatus.findByName(server.arg("control").c_str())->toggle();
+            SpaControl *control = spaStatus.findByName(server.arg("control").c_str());
+            if (strcmp(control->name, "heater") == 0 && !spaStatus.temperatureUtils.hasSensors()) {
+                sendJSONResponse("{\"success\":false,\"error\":\"Heater disabled: no temperature sensors\"}", 400);
+                return;
+            }
+            control->toggle();
             previousStatusSendTime = 0; // update all others
             sendJSONResponse(WEB_RESPONSE_OK);
         } catch (std::invalid_argument &e) {
@@ -179,11 +185,16 @@ void setup(void) {
     server.on("/override", HTTP_POST, []() {
         const char *response = WEB_RESPONSE_OK;
         try {
+            SpaControl *control = spaStatus.findByName(server.arg("control").c_str());
+            if (strcmp(control->name, "heater") == 0 && !spaStatus.temperatureUtils.hasSensors()) {
+                sendJSONResponse("{\"success\":false,\"error\":\"Heater disabled: no temperature sensors\"}", 400);
+                return;
+            }
             // seconds relative to current time
             time_t start = now() + (time_t)server.arg("start").toInt();
             time_t end   = now() + (time_t)server.arg("duration").toInt();
             u_int8_t value = (u_int8_t)server.arg("value").toInt();
-            spaStatus.findByName(server.arg("control").c_str())->scheduleOverride(start, end, value);
+            control->scheduleOverride(start, end, value);
             previousStatusSendTime = 0; //update all others
             sendJSONResponse(WEB_RESPONSE_OK);
         } catch (std::invalid_argument &e) {

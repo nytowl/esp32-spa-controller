@@ -143,6 +143,14 @@
       text-align: right;
     }
 
+    .spacontrol.disabled {
+      opacity: 0.6;
+    }
+
+    .spacontrol.disabled button {
+      cursor: not-allowed;
+    }
+
 
   </style>
   <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.0/jquery.min.js"></script>
@@ -339,16 +347,25 @@
       let updateStatus = function () {
         $.getJSON( "status", function( data ) {
 
-
-          let waterTemp = useCelsius ? fToC(Number(data.metrics.temp)) : Number(data.metrics.temp);
-          $('.metric-widget#water .value').text(waterTemp.toFixed(2));
-          $('.metric-widget#water .label').text(useCelsius ? "°C" : "°F");
-          $('#water-temp-toggle').text(useCelsius ? "°F" : "°C");
-          $('#water-temp-toggle').off('click').on('click', function() {
-            useCelsius = !useCelsius;
-            $(this).text(useCelsius ? "°F" : "°C");
-            updateStatus();
-          });
+          const tempSensorPresent = !(data.metrics && data.metrics.temp_sensor_present === false);
+          if (tempSensorPresent) {
+            let waterTemp = useCelsius ? fToC(Number(data.metrics.temp)) : Number(data.metrics.temp);
+            $('.metric-widget#water .value').text(waterTemp.toFixed(2));
+            $('.metric-widget#water .label').text(useCelsius ? "°C" : "°F");
+            $('#water-temp-toggle')
+                    .show()
+                    .text(useCelsius ? "°F" : "°C")
+                    .off('click')
+                    .on('click', function() {
+                      useCelsius = !useCelsius;
+                      $(this).text(useCelsius ? "°F" : "°C");
+                      updateStatus();
+                    });
+          } else {
+            $('.metric-widget#water .value').text("NO SENSOR");
+            $('.metric-widget#water .label').text("HEATER DISABLED");
+            $('#water-temp-toggle').hide().off('click');
+          }
           let time = new Date(data.metrics.time * 1000);
           const hours24 = time.getHours();
           const hours12 = (hours24 % 12) || 12;
@@ -357,6 +374,11 @@
 
           $('.metric-widget#time .label').text(time.toLocaleDateString());
           $('.metric-widget#uptime .value').text(humanizeDuration(data.metrics.uptime*1000, {largest: 1, round: true}));
+
+          if (!Array.isArray(data.controls)) {
+            console.log("status payload missing controls", data);
+            return;
+          }
 
           $.each(data.controls, function(index, controlData) {
       let control  = $(`#spacontrols .spacontrol[name="${controlData['name']}"]`);
@@ -462,9 +484,18 @@
             scheduler.attr('value', controlData['value']);
             control.data('status', controlData);
             control.find('.control-name').text(controlData['name']);
-            control.find('.control-state').text(valNames[controlData['value']]);
-            control.find('.scheduler-ort').text(humanizeDuration(controlData['ORT'] * 1000,  { round: true, largest: 1  }));
-            scheduler.toggle(controlData['ORT'] > 0);
+            const heaterDisabled = (controlData['name'] === 'heater' && !tempSensorPresent);
+            control.toggleClass('disabled', heaterDisabled);
+            control.find('button').prop('disabled', heaterDisabled);
+
+            if (heaterDisabled) {
+              control.find('.control-state').text("DISABLED");
+              scheduler.hide();
+            } else {
+              control.find('.control-state').text(valNames[controlData['value']]);
+              control.find('.scheduler-ort').text(humanizeDuration(controlData['ORT'] * 1000,  { round: true, largest: 1  }));
+              scheduler.toggle(controlData['ORT'] > 0);
+            }
 
             // 250+ is special
             let isOn = controlData['val_o'] > 0;

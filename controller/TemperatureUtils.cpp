@@ -144,3 +144,7 @@ float TemperatureUtils::getTempF(u_int8_t sensorIndex) {
     if (sensorIndex >= temperatureCache.size()) return -999;
     return temperatureCache[sensorIndex];
 }
+
+bool TemperatureUtils::hasSensors() {
+    return sensors != nullptr && sensors->getDeviceCount() > 0;
+}
