@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; }
+    h1 { margin-bottom: 16px; }
+    form { max-width: 520px; display: grid; gap: 10px; }
+    label { display: grid; gap: 4px; font-weight: 600; }
+    input { padding: 8px; font-size: 16px; }
+    button { margin-top: 8px; padding: 10px; font-size: 16px; }
+    #status { margin-top: 14px; font-weight: 600; }
+  </style>
+</head>
+<body>
+<h1>Device Settings</h1>
+<form id="settings-form">
+  <label>WiFi SSID
+    <input id="wifi_ssid" name="wifi_ssid" type="text" required>
+  </label>
+
+  <label>WiFi Password
+    <input id="wifi_password" name="wifi_password" type="password">
+  </label>
+
+  <label>MQTT Server
+    <input id="mqtt_server" name="mqtt_server" type="text" placeholder="192.168.1.10">
+  </label>
+
+  <label>MQTT Port
+    <input id="mqtt_port" name="mqtt_port" type="number" min="1" max="65535" value="1883">
+  </label>
+
+  <label>MQTT Password
+    <input id="mqtt_password" name="mqtt_password" type="password">
+  </label>
+
+  <button type="submit">Save</button>
+</form>
+
+<div id="status"></div>
+
+<script>
+  async function loadSettings() {
+    const response = await fetch('/settings');
+    const data = await response.json();
+    document.getElementById('wifi_ssid').value = data.wifi_ssid || '';
+    document.getElementById('wifi_password').value = data.wifi_password || '';
+    document.getElementById('mqtt_server').value = data.mqtt_server || '';
+    document.getElementById('mqtt_port').value = data.mqtt_port || 1883;
+    document.getElementById('mqtt_password').value = data.mqtt_password || '';
+  }
+
+  document.getElementById('settings-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const status = document.getElementById('status');
+    status.textContent = 'Saving...';
+
+    const formData = new URLSearchParams(new FormData(event.target));
+    const response = await fetch('/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formData.toString()
+    });
+
+    if (response.ok) {
+      status.textContent = 'Saved to SPIFFS.';
+    } else {
+      status.textContent = 'Save failed.';
+    }
+  });
+
+  loadSettings();
+</script>
+</body>
+</html>

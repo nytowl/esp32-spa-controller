@@ -14,6 +14,7 @@
 // Interval at which to publish sensor readings
 #define ESP_STATUS_SEND_INTERVAL  1000
 #define MQTT_TEMPERATURE_INTERVAL 60000
+#define SETTINGS_FILE "/settings.json"
 
 #define NTP_SYNC_INTERVAL 3600 * 1000
 // If we don't get NTP sync success for this long, reboot (assume that network failed)
@@ -43,8 +44,82 @@ typedef struct {
 
 control_mqtt_state_t mqttControlState[8];
 
+char wifiSsid[64] = {0};
+char wifiPassword[64] = {0};
+char mqttHost[64] = {0};
+char mqttPassword[64] = {0};
+char mqttTopicBase[64] = {0};
+uint16_t mqttPort = MQTT_PORT;
+
+void loadDefaultRuntimeSettings() {
+    strlcpy(wifiSsid, WIFI_NAME, sizeof(wifiSsid));
+    strlcpy(wifiPassword, WIFI_PASS, sizeof(wifiPassword));
+    strlcpy(mqttHost, MQTT_HOST, sizeof(mqttHost));
+    strlcpy(mqttPassword, MQTT_PASS, sizeof(mqttPassword));
+    strlcpy(mqttTopicBase, MQTT_TOPIC_BASE, sizeof(mqttTopicBase));
+    mqttPort = MQTT_PORT;
+}
+
+bool saveRuntimeSettingsToSPIFFS() {
+    StaticJsonDocument<512> doc;
+    doc["wifi_ssid"] = wifiSsid;
+    doc["wifi_password"] = wifiPassword;
+    doc["mqtt_server"] = mqttHost;
+    doc["mqtt_port"] = mqttPort;
+    doc["mqtt_password"] = mqttPassword;
+    doc["mqtt_topic_base"] = mqttTopicBase;
+
+    File file = SPIFFS.open(SETTINGS_FILE, "w");
+    if (!file) {
+        Serial.println("Failed to open settings file for writing");
+        return false;
+    }
+    if (serializeJson(doc, file) == 0) {
+        Serial.println("Failed to write settings file");
+        file.close();
+        return false;
+    }
+    file.close();
+    return true;
+}
+
+void loadRuntimeSettingsFromSPIFFS() {
+    File file = SPIFFS.open(SETTINGS_FILE, "r");
+    if (!file) {
+        Serial.println("No settings file found in SPIFFS; using defaults");
+        return;
+    }
+
+    StaticJsonDocument<512> doc;
+    DeserializationError err = deserializeJson(doc, file);
+    file.close();
+    if (err) {
+        Serial.printf("Settings file parse error: %s\n", err.c_str());
+        return;
+    }
+
+    if (doc["wifi_ssid"].is<const char*>()) {
+        strlcpy(wifiSsid, doc["wifi_ssid"], sizeof(wifiSsid));
+    }
+    if (doc["wifi_password"].is<const char*>()) {
+        strlcpy(wifiPassword, doc["wifi_password"], sizeof(wifiPassword));
+    }
+    if (doc["mqtt_server"].is<const char*>()) {
+        strlcpy(mqttHost, doc["mqtt_server"], sizeof(mqttHost));
+    }
+    if (doc["mqtt_port"].is<uint16_t>()) {
+        mqttPort = doc["mqtt_port"].as<uint16_t>();
+    }
+    if (doc["mqtt_password"].is<const char*>()) {
+        strlcpy(mqttPassword, doc["mqtt_password"], sizeof(mqttPassword));
+    }
+    if (doc["mqtt_topic_base"].is<const char*>()) {
+        strlcpy(mqttTopicBase, doc["mqtt_topic_base"], sizeof(mqttTopicBase));
+    }
+}
+
 bool mqttEnabled() {
-    return MQTT_HOST != nullptr && strlen(MQTT_HOST) > 0;
+    return strlen(mqttHost) > 0;
 }
 
 void mqttPublishTemperature(bool force = false) {
@@ -58,7 +133,7 @@ void mqttPublishTemperature(bool force = false) {
     doc["sensor_present"] = spaStatus.temperatureUtils.hasSensors();
 
     char topic[96];
-    snprintf(topic, sizeof(topic), "%s/metrics/water_temperature", MQTT_TOPIC_BASE);
+    snprintf(topic, sizeof(topic), "%s/metrics/water_temperature", mqttTopicBase);
 
     char payload[192];
     serializeJson(doc, payload, sizeof(payload));
@@ -77,7 +152,7 @@ void mqttPublishControlState(SpaControl *control, u_int8_t controlId) {
     doc["timestamp"] = mktime(main_device_time);
 
     char topic[96];
-    snprintf(topic, sizeof(topic), "%s/controls/%s", MQTT_TOPIC_BASE, control->name);
+    snprintf(topic, sizeof(topic), "%s/controls/%s", mqttTopicBase, control->name);
 
     char payload[224];
     serializeJson(doc, payload, sizeof(payload));
@@ -116,8 +191,8 @@ void mqttEnsureConnected() {
     snprintf(clientId, sizeof(clientId), "%s", WIFI_HOST);
 
     bool connected = false;
-    if (strlen(MQTT_USER) > 0) {
-        connected = mqttClient.connect(clientId, MQTT_USER, MQTT_PASS);
+    if (strlen(mqttPassword) > 0) {
+        connected = mqttClient.connect(clientId, nullptr, mqttPassword);
     } else {
         connected = mqttClient.connect(clientId);
     }
@@ -237,13 +312,20 @@ void setupWIFI() {
     // Set the device as a Station and Soft Access Point simultaneously
     WiFi.mode(WIFI_AP_STA);
     // Connect to WiFi network
-    WiFi.begin(WIFI_NAME, WIFI_PASS);
+    WiFi.begin(wifiSsid, wifiPassword);
     Serial.printf("WiFi begin called");
     delay(1000);
 }
 
 void setup(void) {
     Serial.begin(115200);
+
+    loadDefaultRuntimeSettings();
+
+    if (!SPIFFS.begin()) {
+        Serial.println("Failed to mount SPIFFS");
+    }
+    loadRuntimeSettingsFromSPIFFS();
 
     if (!app_preferences.begin(PREFERENCES_NAME)) {
         Serial.println("Unable to open preferences");
@@ -252,7 +334,7 @@ void setup(void) {
     setupNTP();
 
     setupWIFI();
-    mqttClient.setServer(MQTT_HOST, MQTT_PORT);
+    mqttClient.setServer(mqttHost, mqttPort);
 
 //    /*use mdns for host name resolution*/
 //    if (!MDNS.begin(WIFI_HOST)) { //http://esp32.local
@@ -262,7 +344,6 @@ void setup(void) {
 //        }
 //    }
 
-    SPIFFS.begin();
     Serial.println("mDNS responder started");
     spaStatus.setup();
 
@@ -325,6 +406,54 @@ void setup(void) {
             sendJSONResponse(WEB_RESPONSE_OK);
         } catch (std::invalid_argument &e) {
             sendJSONResponse(e.what(), 500);
+        }
+    });
+
+    server.on("/settings", HTTP_GET, []() {
+        StaticJsonDocument<512> doc;
+        doc["wifi_ssid"] = wifiSsid;
+        doc["wifi_password"] = wifiPassword;
+        doc["mqtt_server"] = mqttHost;
+        doc["mqtt_port"] = mqttPort;
+        doc["mqtt_password"] = mqttPassword;
+        doc["mqtt_topic_base"] = mqttTopicBase;
+
+        char response[512];
+        serializeJson(doc, response, sizeof(response));
+        sendJSONResponse(response);
+    });
+
+    server.on("/settings", HTTP_POST, []() {
+        if (server.hasArg("wifi_ssid")) {
+            strlcpy(wifiSsid, server.arg("wifi_ssid").c_str(), sizeof(wifiSsid));
+        }
+        if (server.hasArg("wifi_password")) {
+            strlcpy(wifiPassword, server.arg("wifi_password").c_str(), sizeof(wifiPassword));
+        }
+        if (server.hasArg("mqtt_server")) {
+            strlcpy(mqttHost, server.arg("mqtt_server").c_str(), sizeof(mqttHost));
+        }
+        if (server.hasArg("mqtt_port")) {
+            int newPort = server.arg("mqtt_port").toInt();
+            if (newPort > 0 && newPort <= 65535) {
+                mqttPort = (uint16_t)newPort;
+            }
+        }
+        if (server.hasArg("mqtt_password")) {
+            strlcpy(mqttPassword, server.arg("mqtt_password").c_str(), sizeof(mqttPassword));
+        }
+        if (server.hasArg("mqtt_topic_base")) {
+            strlcpy(mqttTopicBase, server.arg("mqtt_topic_base").c_str(), sizeof(mqttTopicBase));
+        }
+
+        bool saved = saveRuntimeSettingsToSPIFFS();
+        mqttClient.setServer(mqttHost, mqttPort);
+        mqttClient.disconnect();
+
+        if (saved) {
+            sendJSONResponse("{\"success\":true}");
+        } else {
+            sendJSONResponse("{\"success\":false,\"error\":\"Failed to save settings\"}", 500);
         }
     });
 
@@ -427,7 +556,7 @@ void WiFiStationConnected(WiFiEvent_t event, WiFiEventInfo_t info){
     Serial.println("");
 
     Serial.print("Connected to ");
-    Serial.print(WIFI_NAME);
+    Serial.print(wifiSsid);
 }
 
 void WiFiGotIP(WiFiEvent_t event, WiFiEventInfo_t info){
@@ -441,5 +570,5 @@ void WiFiStationDisconnected(WiFiEvent_t event, WiFiEventInfo_t info){
     Serial.print("WiFi lost connection. Reason: ");
     Serial.println(info.wifi_sta_disconnected.reason);
     Serial.println("Trying to Reconnect");
-    WiFi.begin(WIFI_NAME, WIFI_PASS);
+    WiFi.begin(wifiSsid, wifiPassword);
 }
