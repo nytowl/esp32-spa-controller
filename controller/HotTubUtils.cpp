@@ -52,6 +52,7 @@ SpaControl *SpaControlDependencies::getDependentControl() {
     } else if (neededByOtherControl != NULL) {
         return neededByOtherControl;
     }
+    return NULL;
 }
 
 
