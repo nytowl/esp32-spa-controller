@@ -337,12 +337,9 @@ void setup(void) {
     mqttClient.setServer(mqttHost, mqttPort);
 
 //    /*use mdns for host name resolution*/
-//    if (!MDNS.begin(WIFI_HOST)) { //http://esp32.local
-//        Serial.println("Error setting up MDNS responder!");
-//        while (1) {
-//            delay(1000);
-//        }
-//    }
+    if (!MDNS.begin(WIFI_HOST)) { //http://esp32.local
+        Serial.println("Error setting up MDNS responder!");
+    }
 
     Serial.println("mDNS responder started");
     spaStatus.setup();
